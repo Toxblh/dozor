@@ -71,7 +71,7 @@ fi
 %files
 %_bindir/dozor-agent
 %_sbindir/dozor-setup
-/lib/systemd/user/dozor.service
+/usr/lib/systemd/user/dozor.service
 %_datadir/polkit-1/actions/ru.toxblh.dozor.policy
 %_datadir/gnome-shell/extensions/dozor@toxblh.ru
 %config(noreplace) %attr(755,root,root) %_sysconfdir/security/dozor-sudo.sh
