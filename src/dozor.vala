@@ -26,6 +26,7 @@ window.dozor-auth { border-radius: 18px; }
 .dozor-method-icon { color: @accent_color; }
 .dozor-state-error { color: @error_color; }
 /* как в GNOME Shell: у поля пароля нет карандаша; 1px, т.к. 0 роняет ассерты */
+.dozor-dim { background-color: rgba(0,0,0,0.45); }
 .dozor-auth row.entry image.edit-icon { -gtk-icon-size: 1px; opacity: 0; min-width: 0; margin: 0; padding: 0; }
 """;
 
@@ -410,12 +411,14 @@ class DozorListener : PolkitAgent.Listener {
         bool ok = false;
         dlg.done.connect ((authorized) => { ok = authorized; initiate_authentication.callback (); });
         if (cancellable != null) cancellable.cancelled.connect (() => dlg.dismiss ());
+        Modal.enter (dlg);      // до present(): layer-shell настраивает окно до реализации
         dlg.present ();
         dlg.start ();
         var shot = Environment.get_variable ("DOZOR_SHOT");
         if (shot != null)
             Timeout.add (800, () => { screenshot (dlg, shot); return false; });
         yield;
+        Modal.leave ();
         if (!ok) throw new IOError.CANCELLED ("Запрос отклонён пользователем");
         return true;
     }

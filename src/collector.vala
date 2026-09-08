@@ -48,7 +48,9 @@ DesktopAppInfo? resolve_app (int pid, out string name, out int app_pid) {
     name = proc_comm (pid) ?? "?";
     app_pid = pid;
     try {
-        var re = new Regex ("app-(?:gnome-|flatpak-|wayland-|KDE-)?(.+?)(?:-[0-9]+)?\\.scope$");
+        // app-<лаунчер>-<AppID>-<pid>.scope; лаунчер — gnome/flatpak/niri/hyprland/…
+        // (лаунчер без точек, AppID с точками — поэтому префикс так и отличается)
+        var re = new Regex ("app-(?:[a-zA-Z0-9]+-)?(.+?)(?:-[0-9]+)?\\.scope$");
         int cur = pid;
         for (int hops = 0; cur > 1 && hops < 12; hops++) {
             var cg = proc_cgroup (cur);

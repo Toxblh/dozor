@@ -16,6 +16,8 @@ BuildRequires: libgtk4-devel
 BuildRequires: libadwaita-devel
 BuildRequires: libpolkit-devel
 BuildRequires: libjson-glib-devel
+BuildRequires: libgtk4-layer-shell-devel
+BuildRequires: libgtk4-layer-shell-devel-vala
 BuildRequires: libgio-devel
 
 Requires: polkit
