@@ -13,6 +13,7 @@
 
 const string SUDO_ACTION = "ru.toxblh.dozor.sudo";
 const string AGENT_PATH  = "/ru/toxblh/DozorAgent";
+const int64 FACE_CONFIRM_GUARD_US = 700000;
 // одноразовый флаг «пропусти отпечаток» — читает /etc/security/lid-open.sh
 string skip_fp_flag () { return "/run/user/%d/dozor-skip-fp".printf ((int) Posix.getuid ()); }
 
@@ -127,6 +128,8 @@ class AuthDialog : Adw.Window {
     bool saw_request = false;   // PAM хоть раз что-то спросил в этой сессии
     int attempts = 0;           // неудачных попыток подряд
     string? stash = null;   // пароль, введённый во время ожидания биометрии
+    int64 face_prompt_at = 0;   // когда PAM предложил «Enter — лицо, иначе пароль»; 0 — не предлагал
+    bool face_running = false;  // согласие на скан дано, ждём ответ камеры
 
     Adw.PasswordEntryRow pw_row;
     Gtk.Revealer pw_revealer;
@@ -251,6 +254,8 @@ class AuthDialog : Adw.Window {
     void new_session () {
         pw_requested = false;
         saw_request = false;
+        face_prompt_at = 0;
+        face_running = false;
         var s = new PolkitAgent.Session (identity, cookie);
         session = s;
         s.request.connect ((req, echo) => { if (s == session) on_request (req); });
@@ -261,7 +266,7 @@ class AuthDialog : Adw.Window {
     }
 
     /* Метод аутентификации определяем по тексту PAM-разговора:
-     * pam_fprintd, howdy и pam_u2f/pam_pkcs11 говорят разными фразами. */
+     * pam_fprintd, howdy, pam_linuxcampam и pam_u2f/pam_pkcs11 говорят разными фразами. */
     static string? method_icon (string text, out MethodAnimation.Kind kind) {
         kind = MethodAnimation.Kind.NONE;
         var low = text.down ();
@@ -287,12 +292,12 @@ class AuthDialog : Adw.Window {
         if (prompt.has_suffix (":")) prompt = prompt[0:prompt.length - 1].strip ();
         MethodAnimation.Kind kind;
         var icon = method_icon (prompt, out kind);
-        if (icon != null || kind != MethodAnimation.Kind.NONE) {
-            set_state (icon, prompt, false, kind);   // биометрия/токен: ввода не ждут
-            open_password ();                        // но пароль доступен параллельно
-            return;
-        }
+        // `request` всегда означает, что PAM ждёт ответ. Метод может быть
+        // PIN карты/security key, поэтому текстовое совпадение не отменяет response.
         pw_requested = true;
+        var face_failed = face_running;
+        face_running = false;
+        face_prompt_at = 0;
         if (prompt.down ().contains ("pin")) pw_row.title = "PIN-код";
         if (stash != null) {                       // пароль набрали, пока ждали палец — отдаём сразу
             var p = stash; stash = null;
@@ -301,7 +306,16 @@ class AuthDialog : Adw.Window {
             return;
         }
         var low = prompt.down ();
-        set_state (null, (low == "password" || low == "пароль" || low == "pin") ? null : prompt, false);
+        if (kind == MethodAnimation.Kind.FACE) {
+            // pam_linuxcampam: «Press <Enter> to authenticate with face, or type password».
+            // Пустой ответ запускает камеру, непустой модуль передаёт дальше как пароль.
+            face_prompt_at = get_monotonic_time ();
+            set_state (null, "Нажмите «Разрешить», чтобы войти по лицу, или введите пароль", false, kind);
+        } else if (face_failed) {
+            set_state (null, "Не удалось войти по лицу. Введите пароль.", true);
+        } else {
+            set_state (icon, (low == "password" || low == "пароль" || low == "pin") ? null : prompt, false, kind);
+        }
         open_password ();
     }
 
@@ -332,8 +346,14 @@ class AuthDialog : Adw.Window {
             new_session ();
             return;
         }
+        var scan_face = face_prompt_at > 0 && text.length == 0;
+        // Окно забирает фокус: Enter, который набирали в терминале, не должен
+        // стать согласием на скан лица.
+        if (scan_face && get_monotonic_time () - face_prompt_at < FACE_CONFIRM_GUARD_US) return;
         pw_row.sensitive = false; allow.sensitive = false;
-        set_state (null, "Проверка…", false);
+        face_running = scan_face;
+        if (scan_face) set_state (null, "Посмотрите в камеру…", false, MethodAnimation.Kind.FACE);
+        else           set_state (null, "Проверка…", false);
         session.response (text);
         pw_row.text = "";    // ponytail: GLib-строка не затирается; secure buffer живёт в GtkPasswordEntry
     }

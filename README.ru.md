@@ -20,7 +20,7 @@ Polkit-агент с провенансом: показывает, **кто** п
 У каждого метода аутентификации PAM — свой стейт: определяется по
 PAM-сообщениям, иконка пульсирует, пока ждём:
 
-| Отпечаток (pam_fprintd) | Лицо (howdy) | Ключ / смарт-карта (pam_u2f, pam_pkcs11) |
+| Отпечаток (pam_fprintd) | Лицо (howdy, LinuxCamPAM) | Ключ / смарт-карта (pam_u2f, pam_pkcs11) |
 |-------------------------|--------------|------------------------------------------|
 | ![отпечаток](docs/state-fingerprint.gif) | ![лицо](docs/state-face.gif) | ![ключ](docs/state-token.gif) |
 
@@ -46,7 +46,7 @@ sudo → PAM (pam_exec) → dozor-sudo.sh → pkcheck(ru.toxblh.dozor.sudo)
   polkit-запросы: polkitd передаёт `polkit.subject-pid`, по нему резолвится
   приложение-источник (иконка, имя, кнопка фокуса).
 - Методы аутентификации визуализируются по PAM-сообщениям: пароль, отпечаток
-  (pam_fprintd), лицо (howdy), ключ/смарт-карта (pam_u2f/pam_pkcs11, PIN).
+  (pam_fprintd), лицо (howdy, LinuxCamPAM), ключ/смарт-карта (pam_u2f/pam_pkcs11, PIN).
 - `dozor-sudo.sh` — PAM-хук: сбрасывает контекст запроса для окна и зовёт
   `pkcheck`. Контекст только для отображения, аутентификация — целиком polkit.
 - `extension/dozor@toxblh.ru` — расширение GNOME Shell: глушит встроенный агент
@@ -100,6 +100,23 @@ gnome-extensions enable dozor@toxblh.ru   # только GNOME, нужен пе�
 auth  [success=ignore default=1]  pam_exec.so quiet /etc/security/lid-open.sh
 auth  sufficient                  pam_fprintd.so
 ```
+
+### Вход по лицу через LinuxCamPAM
+
+[LinuxCamPAM](https://github.com/Vladush/LinuxCamPAM) работает через обычный
+PAM-стек. Когда `linuxcampam test` проходит успешно, поставьте модуль перед
+паролем в стеке, который использует `/etc/pam.d/polkit-1`:
+
+```
+auth  sufficient  pam_linuxcampam.so
+auth  required    pam_unix.so try_first_pass
+```
+
+Нажмите **«Разрешить»** (или Enter) с пустым полем, чтобы войти по лицу, либо
+введите пароль. Если лицо не распознано, Dozor попросит пароль. Оставьте
+`require_confirmation = true` (по умолчанию) и не добавляйте `polkit-1` в
+`confirmation_exempt_services`: иначе камера может подтвердить запрос без
+вашего участия.
 
 ## Отладка
 

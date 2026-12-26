@@ -19,7 +19,7 @@ request in the session, plus `sudo` via a PAM hook.
 Every PAM authentication method gets its own state — detected from the PAM
 conversation, icon pulsing while it waits:
 
-| Fingerprint (pam_fprintd) | Face (howdy) | Security key / smartcard (pam_u2f, pam_pkcs11) |
+| Fingerprint (pam_fprintd) | Face (howdy, LinuxCamPAM) | Security key / smartcard (pam_u2f, pam_pkcs11) |
 |---------------------------|--------------|-----------------------------------------------|
 | ![fingerprint](docs/state-fingerprint.gif) | ![face](docs/state-face.gif) | ![security key](docs/state-token.gif) |
 
@@ -36,7 +36,7 @@ conversation, icon pulsing while it waits:
   through a tiny Shell extension; `org.freedesktop.Application.Activate` is the
   universal fallback.
 - **Every auth method, visualized**: password, fingerprint (pam_fprintd,
-  pulsing icon), face (howdy), security key / smartcard with PIN
+  pulsing icon), face (howdy, LinuxCamPAM), security key / smartcard with PIN
   (pam_u2f / pam_pkcs11) — detected from PAM conversation messages.
 - **Context-aware biometrics**: a PAM gate (`lid-open.sh`) skips the
   fingerprint reader when the laptop lid is closed (docked), and the password
@@ -120,6 +120,23 @@ Fingerprint is expected to be wired in the system PAM stack behind the
 auth  [success=ignore default=1]  pam_exec.so quiet /etc/security/lid-open.sh
 auth  sufficient                  pam_fprintd.so
 ```
+
+### Face unlock with LinuxCamPAM
+
+[LinuxCamPAM](https://github.com/Vladush/LinuxCamPAM) works through the regular
+PAM stack. Once `linuxcampam test` succeeds, put the module before the password
+in the stack used by `/etc/pam.d/polkit-1`:
+
+```
+auth  sufficient  pam_linuxcampam.so
+auth  required    pam_unix.so try_first_pass
+```
+
+Press **Allow** (or Enter) with an empty password field to scan your face, or
+type the password instead. If the face is not recognised, Dozor asks for the
+password. Keep `require_confirmation = true` (the default) and do not add
+`polkit-1` to `confirmation_exempt_services`: otherwise the camera can approve a
+request without any action from you.
 
 ## Debugging
 
